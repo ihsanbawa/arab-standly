@@ -96,6 +96,14 @@ New classes default to **Friday at 4 PM, 60 minutes at IACC Plano**, in `America
 
 Picker and typed entries update a private draft. Add or deselect up to three options, review them, then **Suggest selected times** to publish. **Clear draft** starts again; **Back to suggestions** preserves the draft. The same date/time picker is available when scheduling a new class. The old verified prayer snapshot remains available for historical lookup; weekly invitations no longer depend on it or expire at year end. Scores and financial credit are never inferred from creating an invitation.
 
+### Change location and Quizlet sets
+
+Use **More → Class controls / attendance → choose a class → Location & Quizlet links**. Location choices are **IACC Plano**, **Bilal's house**, and **Hammad's house**, plus **Other location / directions** for a custom place or address. A TA's selection saves immediately, updates the class card, and posts one short location notice for the active class. Selecting the same location again does not create another notice. These metadata edits preserve all RSVPs, time votes, revision, deadlines, reminder timing and points; no new group acceptance is needed. Changes to the meeting time still require group agreement.
+
+**Edit Quizlet links** opens two title/URL pairs, prefilled with the class's current sets. Paste the intended `https://quizlet.com/...` links, give them recognizable titles, and save. A blank URL removes that set. The details screen shows clickable links: open each to check that it is the intended chapter/set. The bot validates the URL format/domain; it does not inspect private Quizlet sets or infer the correct chapter. Both the class card and **Practice** display the same saved sets for the active class.
+
+**More → TA settings → Default Quizlet links** sets the links copied into future new invitations. Existing invitations retain their own assignments, so use that class's controls to correct it. Existing records without custom assignments retain the original bundled Chapters 1–3 cumulative and Chapter 4 vocabulary links until explicitly edited. Neither changing location nor changing links creates another class invitation.
+
 ### Keep one clear plan
 
 **More → Class controls / attendance → select a class → Make this the active plan** chooses the only class that can send automated reminders or accept member availability updates. Other open records remain visible for TA review, with “Not current · reminders paused” on their cards. Monthly future capacity counts only the active plan; historical attendance/points stay intact. A manual new invitation becomes the active plan after confirmation. **Schedule / make-up class** first points to the current plan rather than silently proposing another invitation.

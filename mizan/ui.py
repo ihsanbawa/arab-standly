@@ -281,7 +281,7 @@ async def class_action(bot, interaction, action, sid):
     rev=s['revision']
     if action=='manage':
         view=Menu(bot)
-        for name,a in [('Reschedule / poll','poll'),('Attendance exception','attendance'),
+        for name,a in [('Location & Quizlet links','details'),('Reschedule / poll','poll'),('Attendance exception','attendance'),
                        ('Class happened · add recap','recap'),("Class didn't happen",'cancel'),
                        ('Reopen confirmation','reopen'),('Waive penalty','waive'),('View replacement votes','confirm_slot'),('Skip class · no make-up','skip'),('Make this the active plan','activate')]:
             async def clicked(i,action=a):
@@ -289,6 +289,8 @@ async def class_action(bot, interaction, action, sid):
                 await class_action(bot,i,action,sid)
             view.button(name,clicked)
         await send(interaction,f"**Class controls · {label(s['start_at'])}**\n{safe(s['topic'])} · {s['status'].replace('_',' ')}",view)
+    elif action=='details':
+        await details_menu(bot,interaction,sid)
     elif action in {'skip','activate'}:
         async def apply(i):
             bot.require_ta(i)
@@ -334,6 +336,58 @@ async def class_action(bot, interaction, action, sid):
                 await invoke(bot,j,'waive',class_id=sid,person=p,reason=v[0])
             await i.response.send_modal(Form(bot,'Why waive the penalty?', [('Reason','',True,'Emergency / mistaken record / other reason')],submitted))
         await choose_person(bot,interaction,sid,person_selected)
+
+
+async def edit_quizlet_links(bot,interaction,sid=None):
+    bot.require_ta(interaction)
+    links=bot.store.quizlet_links(sid)
+    revision=bot.store.session(sid)['revision'] if sid is not None else None
+    fields=[]
+    for n in range(2):
+        name,url=links[n] if n<len(links) else ('','')
+        fields.extend([(f'Set {n+1} title',name,False,'Name shown on the class card'),
+                       (f'Set {n+1} Quizlet URL',url,False,'https://quizlet.com/... (blank removes set)')])
+    async def submitted(i,v):
+        bot.require_ta(i)
+        updated=[(v[n].strip() or f'Quizlet set {n//2+1}',v[n+1]) for n in [0,2] if v[n+1].strip()]
+        bot.store.set_quizlet_links(updated,i.user.id,sid,revision)
+        await i.response.defer(ephemeral=True)
+        if sid is not None:
+            await bot.update_card(sid)
+            await details_menu(bot,i,sid)
+        else:
+            await send(i,'**Default Quizlet sets saved for future new classes.**\n'+quizlet_text(bot.store.quizlet_links())+'\nExisting class cards keep their assigned sets; edit them from Class controls.')
+    await interaction.response.send_modal(Form(bot,'Class Quizlet sets' if sid is not None else 'Default Quizlet sets',fields,submitted))
+
+
+def quizlet_text(links):
+    return '\n'.join(f'[{safe(name)}]({url})' for name,url in links) or 'No Quizlet sets assigned.'
+
+
+async def details_menu(bot,interaction,sid):
+    bot.require_ta(interaction)
+    row=bot.store.session(sid)
+    revision=row['revision']
+    bot.store.editable_details(sid,revision)
+    view=Menu(bot)
+    async def save_location(i,value):
+        bot.require_ta(i)
+        changed=bot.store.set_location(sid,value,i.user.id,revision)
+        await i.response.defer(ephemeral=True)
+        await bot.update_card(sid)
+        if changed and bot.store.is_active(sid):
+            await bot.notify(f"📍 **Location updated · class #{sid}**\n{label(row['start_at'])}\nNow meeting at **{safe(value)}**. Your RSVP is still saved.")
+        await details_menu(bot,i,sid)
+    choices=['IACC Plano',"Bilal's house","Hammad's house"]
+    view.select('Change location · saves immediately',[
+        discord.SelectOption(label=place,value=place,default=place==row['location']) for place in choices],save_location)
+    async def custom(i):
+        async def submitted(j,v): await save_location(j,v[0])
+        await i.response.send_modal(Form(bot,'Class location',[('Where are we meeting?',row['location'],True,'Place name / directions')],submitted))
+    async def links(i): await edit_quizlet_links(bot,i,sid)
+    view.button('Other location / directions',custom)
+    view.button('Edit Quizlet links',links)
+    await send(interaction,f"**Class #{sid} · Location & Quizlet links**\n{label(row['start_at'])}\n📍 **{safe(row['location'])}**\n\n"+quizlet_text(bot.store.quizlet_links(sid))+'\n\nOpen the links to check the set titles. Location and link edits keep all RSVPs and votes; time changes still use group agreement.',view)
 
 
 async def poll_preview(bot,interaction,sid,slots=None):
@@ -447,6 +501,9 @@ async def settings_menu(bot,interaction):
             ('Current lesson',bot.store.get('class_topic','Arabic class · continue our current lesson'),True,''),
             ('Preparation',bot.store.get('class_prep','Bring all three books.'),False,'')],submitted))
     view.button('Default lesson / prep',lesson)
+    async def links(i): await edit_quizlet_links(bot,i)
+    view.button('Default Quizlet links',links)
+
     await send(interaction,f"**Class settings**\nAutomatic invites & reminders: {"paused" if bot.store.get("automation_paused",False) else "on · one active class"}.\nWednesday 6 PM invitations: {'ON (waiting for four roster members)' if bot.store.get('weekly_invites',True) and len(bot.store.roster())!=4 else 'ON' if bot.store.get('weekly_invites',True) else 'paused'}.\nFriday · {bot.store.get('class_hour',16)-12} PM Dallas time · IACC · 60 minutes.\nExisting invitations keep their announced times; use replacement suggestions to move them with everyone’s agreement.",view)
 
 

@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from urllib.parse import urlsplit
 
 UTC = timezone.utc
 RSVPS = {"coming", "late", "unavailable", "change"}
@@ -327,6 +328,7 @@ class Store:
                 ),
             )
             sid = cursor.lastrowid
+            self.db.execute('INSERT INTO settings VALUES(?,?)',(f'quizlet_links:{sid}',json.dumps(self.quizlet_links())))
             self.db.executemany(
                 "INSERT INTO session_members VALUES(?,?)", [(sid, m["user_id"]) for m in self.roster()]
             )
@@ -335,6 +337,57 @@ class Store:
             if weekly_key:
                 self.db.execute('INSERT INTO settings VALUES(?,?)', (weekly_key, json.dumps(sid)))
         return sid
+
+    def quizlet_links(self, sid=None):
+        from .content import RESOURCES
+        key='default_quizlet_links' if sid is None else f'quizlet_links:{sid}'
+        return self.get(key,[list(item) for item in RESOURCES[:2]])
+
+    def validate_quizlet_links(self, links):
+        if len(links)>2: raise RuleError('Choose up to two Quizlet sets for this class.')
+        result=[]
+        for name,url in links:
+            name,url=name.strip(),url.strip()
+            try:
+                parsed=urlsplit(url)
+                valid=(parsed.scheme=='https' and parsed.hostname in {'quizlet.com','www.quizlet.com'}
+                       and not parsed.username and not parsed.password and parsed.port in {None,443}
+                       and parsed.path not in {'','/'})
+            except ValueError: valid=False
+            if not valid or any(ch.isspace() or ch in '<>()[]\\' for ch in url):
+                raise RuleError('Paste an HTTPS Quizlet set link, such as https://quizlet.com/123456789/set-name/.')
+            if not name or len(name)>80 or len(url)>400:
+                raise RuleError('Give each Quizlet set a title of 1–80 characters and a link up to 400 characters.')
+            result.append([name,url])
+        return result
+
+    def editable_details(self, sid, revision):
+        row=self.session(sid)
+        if row['revision']!=revision or row['status'] not in {'scheduled','needs_replacement'}:
+            raise RuleError('This class changed or is settled. Reopen its current controls.')
+        return row
+
+    def set_quizlet_links(self, links, actor, sid=None, revision=None):
+        links=self.validate_quizlet_links(links)
+        if sid is not None: self.editable_details(sid,revision)
+        key='default_quizlet_links' if sid is None else f'quizlet_links:{sid}'
+        if self.quizlet_links(sid)==links: return False
+        with self.transaction():
+            self.db.execute('INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(key,json.dumps(links)))
+            self.log(actor,'quizlet_links_updated',{'session':sid,'links':links})
+        return True
+
+    def set_location(self, sid, location, actor, revision):
+        row=self.editable_details(sid,revision)
+        location=location.strip()
+        if not location or len(location)>200:
+            raise RuleError('Enter a location of 1–200 characters.')
+        if row['location']==location: return False
+        with self.transaction():
+            # Metadata only: do not change the revision, response-window clock, or votes.
+            self.db.execute('UPDATE sessions SET location=? WHERE id=?',(location,sid))
+            self.log(actor,'location_updated',{'session':sid,'old':row['location'],'new':location})
+        return True
 
     def rsvp(self, sid, uid, response, note="", revision=None):
         s = self.session(sid)
