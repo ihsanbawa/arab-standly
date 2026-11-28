@@ -24,7 +24,7 @@ A Discord bot for a four-person **in-person** Arabic class. Coordinates Friday c
 - Beeminder **group** monthly-compliance adapter, disabled until configured. See [BEEMINDER.md](BEEMINDER.md).
 - Automatic Discord → one text RSVP reminder with a batched public roast; RSVP by replying YES/NO to the text; roster-only, explicitly requested `/wuphf @person` retains its two-text sequence. Personal stop/resume, quiet hours, cooldown and daily limits remain.
 
-The book-based learning assistant, automated grading, and Quizlet completion tracking are **not included** in this first version. The two supplied Quizlet links are included as resources.
+The book-based learning assistant, automated grading, and Quizlet completion tracking are **not included** in this first version. The supplied Quizlet library covers chapters 1–26: 22 chapter sets and 21 cumulative reviews (43 sets total).
 
 ## Local setup
 
@@ -100,9 +100,11 @@ Picker and typed entries update a private draft. Add or deselect up to three opt
 
 Use **More → Class controls / attendance → choose a class → Location & Quizlet links**. Location choices are **IACC Plano**, **Bilal's house**, and **Hammad's house**, plus **Other location / directions** for a custom place or address. A TA's selection saves immediately, updates the class card, and posts one short location notice for the active class. Selecting the same location again does not create another notice. These metadata edits preserve all RSVPs, time votes, revision, deadlines, reminder timing and points; no new group acceptance is needed. Changes to the meeting time still require group agreement.
 
-**Edit Quizlet links** opens two title/URL pairs, prefilled with the class's current sets. Paste the intended `https://quizlet.com/...` links, give them recognizable titles, and save. A blank URL removes that set. The details screen shows clickable links: open each to check that it is the intended chapter/set. The bot validates the URL format/domain; it does not inspect private Quizlet sets or infer the correct chapter. Both the class card and **Practice** display the same saved sets for the active class.
+**Choose chapter sets** offers separate chapter and cumulative-review menus from the full supplied library. Choose up to one of each and tap **Save selected sets**; selection alone does not update the class. Chapters 13–15 and 17–19 are each a single combined set, matching the supplied links. **Practice → Browse all chapter sets** lets any member open any set without changing assignments.
 
-**More → TA settings → Default Quizlet links** sets the links copied into future new invitations. Existing invitations retain their own assignments, so use that class's controls to correct it. Existing records without custom assignments retain the original bundled Chapters 1–3 cumulative and Chapter 4 vocabulary links until explicitly edited. Neither changing location nor changing links creates another class invitation.
+**Edit Quizlet links** (or **Custom links** in the picker) opens two title/URL pairs, prefilled with the class's current sets. Paste the intended `https://quizlet.com/...` links, give them recognizable titles, and save. A blank URL removes that set. The details screen shows clickable links: open each to check that it is the intended chapter/set. The bot validates the URL format/domain; it does not inspect private Quizlet sets or infer the correct chapter. Both the class card and **Practice** display the same saved sets for the active class.
+
+**More → TA settings → Default Quizlet links** sets the links copied into future new invitations. Existing invitations retain their own assignments, so use that class's controls to correct it. Only the two retired built-in URLs are resolved to the new supplied Chapters 1–3 cumulative and Chapter 4 URLs, including in saved legacy assignments; other custom links and titles remain intact. Defaults preserve the previous chapter coverage until a TA chooses different sets. Neither changing location nor changing links creates another class invitation.
 
 ### Keep one clear plan
 

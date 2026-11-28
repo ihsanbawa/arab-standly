@@ -385,6 +385,10 @@ async def details_menu(bot,interaction,sid):
         async def submitted(j,v): await save_location(j,v[0])
         await i.response.send_modal(Form(bot,'Class location',[('Where are we meeting?',row['location'],True,'Place name / directions')],submitted))
     async def links(i): await edit_quizlet_links(bot,i,sid)
+    async def choose_sets(i):
+        from .quizlet import assign
+        await assign(bot,i,sid)
+    view.button('Choose chapter sets',choose_sets)
     view.button('Other location / directions',custom)
     view.button('Edit Quizlet links',links)
     await send(interaction,f"**Class #{sid} · Location & Quizlet links**\n{label(row['start_at'])}\n📍 **{safe(row['location'])}**\n\n"+quizlet_text(bot.store.quizlet_links(sid))+'\n\nOpen the links to check the set titles. Location and link edits keep all RSVPs and votes; time changes still use group agreement.',view)
@@ -501,7 +505,9 @@ async def settings_menu(bot,interaction):
             ('Current lesson',bot.store.get('class_topic','Arabic class · continue our current lesson'),True,''),
             ('Preparation',bot.store.get('class_prep','Bring all three books.'),False,'')],submitted))
     view.button('Default lesson / prep',lesson)
-    async def links(i): await edit_quizlet_links(bot,i)
+    async def links(i):
+        from .quizlet import assign
+        await assign(bot,i)
     view.button('Default Quizlet links',links)
 
     await send(interaction,f"**Class settings**\nAutomatic invites & reminders: {"paused" if bot.store.get("automation_paused",False) else "on · one active class"}.\nWednesday 6 PM invitations: {'ON (waiting for four roster members)' if bot.store.get('weekly_invites',True) and len(bot.store.roster())!=4 else 'ON' if bot.store.get('weekly_invites',True) else 'paused'}.\nFriday · {bot.store.get('class_hour',16)-12} PM Dallas time · IACC · 60 minutes.\nExisting invitations keep their announced times; use replacement suggestions to move them with everyone’s agreement.",view)

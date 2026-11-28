@@ -341,7 +341,8 @@ class Store:
     def quizlet_links(self, sid=None):
         from .content import RESOURCES
         key='default_quizlet_links' if sid is None else f'quizlet_links:{sid}'
-        return self.get(key,[list(item) for item in RESOURCES[:2]])
+        from .quizlet import current_links
+        return current_links(self.get(key,[list(item) for item in RESOURCES[:2]]))
 
     def validate_quizlet_links(self, links):
         if len(links)>2: raise RuleError('Choose up to two Quizlet sets for this class.')
