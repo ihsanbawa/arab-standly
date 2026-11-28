@@ -1,4 +1,5 @@
 import unicodedata
+from .quizlet import DEFAULT_LINKS
 
 
 ROASTS = [
@@ -30,12 +31,7 @@ ROASTS += [
     ("الْحُرُوفُ ثَمَانِيَةٌ وَعِشْرُونَ، وَأَعْذَارُكَ بِلَا عَدَدٍ!", "Twenty-eight letters. Your excuses have no limit!", "حُرُوفٌ = letters · عَدَدٌ = number"),
 ]
 NUDGE = "حَتَّى جَوَابُكَ غَائِبٌ! — Even your reply is absent. The button is right there, professor. Please RSVP."
-RESOURCES = [
-    ("Chapters 1–3 cumulative", "https://quizlet.com/1207451326/chapter-1-2-3-cumulative-flash-cards/"),
-    (
-        "Chapter 4 vocabulary",
-        "https://quizlet.com/1202716889/chapter-04-vocabulary-ihsan-hammad-flash-cards/",
-    ),
+RESOURCES = [*DEFAULT_LINKS,
     ("IACC official prayer schedule", "https://planomasjid.org/iacc-prayer-timings-2026/"),
 ]
 

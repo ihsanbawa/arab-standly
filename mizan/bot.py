@@ -17,7 +17,7 @@ from discord.ext import tasks
 from dotenv import load_dotenv
 
 from .beeminder import Beeminder
-from .content import RESOURCES, roast
+from .content import roast
 from .core import RuleError, Store, month_of, parse_local, stamp
 from .wuphf import Wuphf
 from . import ui, consensus, progress
@@ -221,7 +221,7 @@ class MizanBot(discord.Client):
         embed.add_field(name='🔥 Group monthly streak',value=f"{streak['current']} months · best {streak['best']}")
         embed.add_field(
             name="Practice links",
-            value="\n".join(f"[{name}]({url})" for name, url in RESOURCES[:2]),
+            value="\n".join(f"[{safe(name)}]({url})" for name,url in self.store.quizlet_links(sid)) or "No Quizlet sets assigned yet.",
             inline=False,
         )
         embed.set_footer(
@@ -812,11 +812,17 @@ def register_commands(bot):
     @tree.command(description="Show class preparation and Quizlet links")
     async def resources(interaction: discord.Interaction):
         bot.check_guild(interaction)
+        current=store.active_class()
+        links=store.quizlet_links(current['id'] if current else None)
+        title=f"**Practice · class #{current['id']} · {ui.label(current['start_at'])}**" if current else '**Default practice sets**'
+        view=ui.Menu(bot)
+        async def browse_library(i):
+            from .quizlet import browse
+            await browse(bot,i)
+        view.button('Browse all chapter sets',browse_library)
         await interaction.response.send_message(
-            "\n".join(f"[{name}]({url})" for name, url in RESOURCES)
-            + "\nQuizlet completion is not automatically tracked.",
-            ephemeral=True,
-        )
+            title+'\n'+('\n'.join(f"[{safe(name)}]({url})" for name,url in links) or 'No Quizlet sets assigned yet.')
+            + "\nQuizlet completion is not automatically tracked.",view=view,ephemeral=True)
 
     @tree.command(description="See open classes, unresolved makeups, and integration status")
     async def status(interaction: discord.Interaction):
