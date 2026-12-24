@@ -12,6 +12,7 @@ from .core import RuleError,stamp
 from .ui import Menu,guard_context,label
 from .content import roast,sms_roast
 from .wuphf import fit_sms
+from .inbound import class_time, discord_link
 
 ACTIVE=('waiting_sms','waiting_call')
 
@@ -97,9 +98,9 @@ def sms_text(bot,job,followup):
     if job['source']=='auto':
         session=s.session(job['session_id'])
         if replies_enabled():action="Reply YES if you're coming or NO if you can't."
-        elif session['message_id']:action=f"RSVP in Discord: https://discord.com/channels/{s.get('guild_id')}/{s.get('channel_id')}/{session['message_id']}"
+        elif discord_link(s, session['message_id']):action=f"RSVP in Discord: {discord_link(s, session['message_id'])}"
         else:action='Open Discord and RSVP.'
-        opener='Second notice, and the whole class channel has been told.' if followup else 'Your Arabic class RSVP is overdue.'
+        opener=('Second notice' if followup else 'Arabic class RSVP overdue')+': '+class_time(s,session)+'.'
         return fit_sms(opener,action,arabic,english)
     actor=s.one('SELECT name FROM members WHERE user_id=?',(job['actor'],))
     who=actor['name'] if actor else 'Someone'
