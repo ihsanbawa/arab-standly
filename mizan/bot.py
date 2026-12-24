@@ -17,6 +17,7 @@ from discord.ext import tasks
 from dotenv import load_dotenv
 
 from .beeminder import Beeminder
+from .calendar_sync import CalendarSync
 from .content import roast
 from .core import RuleError, Store, month_of, parse_local, stamp
 from .wuphf import Wuphf
@@ -104,6 +105,7 @@ class MizanBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.http_client = None
         self.bee = Beeminder(store)
+        self.calendar = CalendarSync(store)
         self.wuphf = Wuphf(store)
         self.last_tick = None
         self.tick_errors = 0
@@ -174,6 +176,7 @@ class MizanBot(discord.Client):
         message = await self.notify(text, view=view) if view is not None else await self.notify(text)
         if message:
             self.store.mark_notice(key)
+        return message
 
     def card(self, sid):
         s = self.store.session(sid)
@@ -372,12 +375,14 @@ class MizanBot(discord.Client):
         await self.runner.setup()
         await web.TCPSite(self.runner, "0.0.0.0", int(os.environ.get("PORT", "8080"))).start()
         self.scheduler.start()
+        self.integration_scheduler.start()
 
     async def close(self):
         for demo in self.test_sessions.values():
             await demo.close()
         self.test_sessions.clear()
         self.scheduler.cancel()
+        self.integration_scheduler.cancel()
         if self.http_client:
             await self.http_client.close()
         if self.runner:
@@ -393,6 +398,17 @@ class MizanBot(discord.Client):
         except Exception as exc:
             self.tick_errors += 1
             log.error("Scheduler failed: %s", type(exc).__name__)
+
+    @tasks.loop(seconds=60)
+    async def integration_scheduler(self):
+        # Isolated from the class scheduler: provider latency can't delay reminders.
+        from .inbound import refresh_cards
+        await refresh_cards(self)
+        await self.calendar.reconcile(self.http_client)
+
+    @integration_scheduler.before_loop
+    async def before_integrations(self):
+        await self.wait_until_ready()
 
     @scheduler.before_loop
     async def before_scheduler(self):

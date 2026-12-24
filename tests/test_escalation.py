@@ -43,7 +43,7 @@ def test_opt_in_auto_followup_two_hours_after_actual_text(world):
         await process(bot);await process(bot)
         first,second=[x.args for x in bot.wuphf.send.call_args_list]
         assert first[2]==second[2]=='sms'
-        assert first[3].startswith('Your Arabic class RSVP is overdue.') and second[3].startswith('Second notice')
+        assert first[3].startswith('Arabic class RSVP overdue: Sat Nov 07, 09:00 AM CT.') and second[3].startswith('Second notice')
         for text in (first[3],second[3]):
             assert any('\u0621'<=ch<='\u064a' for ch in text)
             assert not any('\u064b'<=ch<='\u0652' or ch=='\u0670' for ch in text)
@@ -260,7 +260,7 @@ def test_first_text_reaches_twilio_with_arabic_roast_in_locked_layout(world,monk
         jid=enqueue_auto(bot,s.session(sid),1)
         c[0]+=timedelta(hours=2);await process(bot)
         assert len(sent)==1
-        assert sent[0]['Body']==("Shaykh Standly: Your Arabic class RSVP is overdue.\n"+strip_harakat(ROASTS[0][0])+"\n"+ascii_sms(ROASTS[0][1])+"\nReply YES if you're coming or NO if you can't. Reply STOP to stop SMS.")
+        assert sent[0]['Body']==("Shaykh Standly: Arabic class RSVP overdue: Sat Nov 07, 09:00 AM CT.\n"+strip_harakat(ROASTS[0][0])+"\n"+ascii_sms(ROASTS[0][1])+"\nReply YES if you're coming or NO if you can't. Reply STOP to stop SMS.")
         assert s.one('SELECT state FROM wuphf_jobs WHERE id=?',(jid,))['state']=='waiting_call'
         await bot.close()
     asyncio.run(run())

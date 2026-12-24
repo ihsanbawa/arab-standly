@@ -39,3 +39,7 @@ Normal update: commit → push `main` → CI → Railway deploy. No repeated man
 Rollback code through Railway's deployment history. Keep the volume; do not delete it to roll back an application. Record schemas are created on startup; future schema migrations must remain compatible with stored records. A production token must not also be used by a locally running copy.
 
 If a deploy fails, inspect health/logs and variables. Do not set a fake health response or remove the volume guard to make it green. Missing token/server ID/volume is a configuration problem.
+
+For the optional dedicated Google Calendar integration and SMS reply activation,
+see [GOOGLE_CALENDAR.md](GOOGLE_CALENDAR.md). Calendar stays disabled until
+configured, and provider failures never block the class scheduler.

@@ -5,12 +5,15 @@ X-Twilio-Signature matches TWILIO_WEBHOOK_URL (the exact public URL configured i
 Twilio console) signed with the account auth token. Without that variable the route
 stays off and texts keep pointing people to Discord.
 """
+import asyncio
 import base64
 import hashlib
 import hmac
 import logging
 import os
 import re
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from xml.sax.saxutils import escape
 
 import discord
@@ -37,6 +40,30 @@ def signature(url, params, token):
 def keyword(body):
     words = re.sub(r"[^a-z0-9 ]", "", (body or "").lower()).split()
     return words[0] if words else ""
+
+
+def discord_link(store, message_id=None):
+    guild, channel = store.get("guild_id"), store.get("channel_id")
+    if not guild or not channel:
+        return ""
+    base = f"https://discord.com/channels/{guild}/{channel}"
+    return f"{base}/{message_id}" if message_id else base
+
+
+def reschedule_link(store, session):
+    poll = store.one("SELECT message_id FROM polls WHERE session_id=? AND revision=? AND status='open' "
+                     "AND deadline>? AND message_id IS NOT NULL ORDER BY id DESC LIMIT 1",
+                     (session["id"], session["revision"], stamp(store.clock())))
+    if poll:
+        return discord_link(store, poll["message_id"]), "Open the rescheduling poll"
+    notice = store.get(f"sms_suggest:{session['id']}:{session['revision']}")
+    if notice:
+        return discord_link(store, notice), "Tap Suggest my replacement time"
+    return discord_link(store, session["message_id"]), "Open the class card and tap I can't"
+
+
+def class_time(store, session):
+    return datetime.fromisoformat(session["start_at"]).astimezone(ZoneInfo(store.tz)).strftime("%a %b %d, %I:%M %p CT")
 
 
 def open_class(store, uid):
@@ -76,20 +103,38 @@ async def rsvp(bot, uid, coming):
     sid, revision = session["id"], session["revision"]
     last=bot.store.one("SELECT session_id,revision FROM wuphf_jobs WHERE source='auto' AND user_id=? AND (sms_sent IS NOT NULL OR call_sent IS NOT NULL) ORDER BY COALESCE(call_sent,sms_sent) DESC,id DESC LIMIT 1",(uid,))
     if last and (last['session_id']!=sid or last['revision']!=revision):
-        return f"Your last text reminder was for an older plan. The current class is #{sid}. Open Next class in Discord to confirm its date before responding; no RSVP was changed."
-    penalty = bot.store.answer(sid, uid, coming, revision)
-    await bot.update_card(sid)
+        link = discord_link(bot.store, session["message_id"])
+        return f"Your last reminder was for an older plan. Class #{sid} is {class_time(bot.store, session)}. no RSVP was changed. Confirm in Discord: {link}"
+    response = "coming" if coming else "unavailable"
+    previous = bot.store.one("SELECT response FROM rsvps WHERE session_id=? AND revision=? AND user_id=?", (sid, revision, uid))
+    if previous and previous["response"] == response:
+        penalty = bot.store.one("SELECT points FROM penalties WHERE session_id=? AND user_id=?", (sid, uid))
+    else:
+        penalty = bot.store.answer(sid, uid, coming, revision)
+    try:
+        await bot.update_card(sid)
+    except Exception as exc:
+        log.warning("SMS RSVP saved; Discord update deferred: %s", type(exc).__name__)
+        bot.store.set(f"sms_card_refresh:{sid}", True)
     if coming:
-        return f"Saved: you're coming to class #{sid}. See you at class."
-    await bot.notify_once(
-        f'decline:{sid}:{revision}:{uid}:{penalty["points"]}',
-        f"<@{uid}> can't make class (answered by text). **Al-Mizan {penalty['points']}**. They need to suggest "
-        "another time. The time moves automatically only when all four agree.\n" + roast(sid + uid, bot.store, uid),
-    )
-    return (
-        f"Saved: you can't make class #{sid}. Al-Mizan {penalty['points']}. "
-        "Open Discord to suggest another time; the class only moves when all four agree."
-    )
+        return f"Saved: you're coming to class #{sid}, {class_time(bot.store, session)}. See you at class."
+    from .flow import SuggestionReminder
+    points = penalty["points"] if penalty else 0
+    try:
+        message = await bot.notify_once(
+            f'decline:{sid}:{revision}:{uid}:{points}',
+            f"<@{uid}> can't make class (answered by text). **Al-Mizan {points}**. They need to suggest "
+            "another time. The time moves automatically only when all four agree.\n" + roast(sid + uid, bot.store, uid),
+            view=SuggestionReminder(bot,sid,revision),
+        )
+        if isinstance(getattr(message, "id", None), int):
+            bot.store.set(f"sms_suggest:{sid}:{revision}", message.id)
+    except Exception as exc:
+        log.warning("SMS decline notice deferred: %s", type(exc).__name__)
+    link, action = reschedule_link(bot.store, session)
+    saved = f"Saved: you can't make class #{sid}. Al-Mizan {points}."
+    return f"{saved} {action} to suggest another time: {link}" if link else f"{saved} Open Discord to suggest another time."
+
 
 
 async def handle(bot, phone, body):
@@ -128,7 +173,19 @@ async def handle(bot, phone, body):
         return "Something failed. Please answer in Discord."
 
 
+async def refresh_cards(bot):
+    for row in bot.store.rows("SELECT key FROM settings WHERE key LIKE 'sms_card_refresh:%' AND value='true'"):
+        sid = int(row["key"].split(":")[1])
+        try:
+            await bot.update_card(sid, create=True)
+            bot.store.set(row["key"], False)
+        except Exception as exc:
+            log.warning("SMS card refresh deferred: %s", type(exc).__name__)
+
+
 def attach(bot, app):
+    lock = asyncio.Lock()
+
     async def sms(request):
         url, token = os.getenv("TWILIO_WEBHOOK_URL"), os.getenv("TWILIO_AUTH_TOKEN")
         if not url or not token:
@@ -137,7 +194,15 @@ def attach(bot, app):
         given = request.headers.get("X-Twilio-Signature", "")
         if not hmac.compare_digest(given, signature(url, form, token)):
             return web.Response(status=403)
-        reply = await handle(bot, form.get("From", ""), form.get("Body", ""))
+        # Twilio may retry a webhook. Serialize delivery and persist its result.
+        async with lock:
+            sid = form.get("MessageSid", "")
+            key = f"sms_receipt:{sid}" if re.fullmatch(r"[A-Za-z0-9]{3,64}", sid) else None
+            reply = bot.store.get(key) if key else None
+            if reply is None:
+                reply = await handle(bot, form.get("From", ""), form.get("Body", ""))
+                if key:
+                    bot.store.set(key, reply)
         return web.Response(
             text=f'<?xml version="1.0" encoding="UTF-8"?><Response><Message>{escape(reply)}</Message></Response>',
             content_type="text/xml",

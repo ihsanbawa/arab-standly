@@ -173,7 +173,11 @@ def test_closed_class_reply_explains_instead_of_failing(world):
         assert "no open class" in await inbound.handle(bot, PHONES[1], "yes")
         bot.update_card.side_effect = RuntimeError("discord down")
         sid2 = s.create_class(c[0] + timedelta(days=9), 60, "IACC", "Arabic", 1)
-        assert "Something failed" in await inbound.handle(bot, PHONES[1], "yes")
+        assert "Saved: you're coming" in await inbound.handle(bot, PHONES[1], "yes")
+        assert s.get(f"sms_card_refresh:{sid2}") is True
+        bot.update_card.side_effect = None
+        await inbound.refresh_cards(bot)
+        assert s.get(f"sms_card_refresh:{sid2}") is False
         assert sid2 and s.one("SELECT response FROM rsvps WHERE user_id=1")["response"] == "coming"
         await bot.close()
 
@@ -207,4 +211,41 @@ def test_webhook_requires_configuration_and_a_valid_signature(world, monkeypatch
             assert off.status == 404
         await bot.close()
 
+    run(go())
+
+
+def test_sms_decline_links_to_current_poll_or_suggestion(world):
+    s, c, sid=world
+    async def go():
+        bot=bot_for(s)
+        bot.notify_once.return_value=SimpleNamespace(id=999)
+        result=await inbound.handle(bot, PHONES[1], "NO")
+        assert "https://discord.com/channels/123/456/999" in result
+        assert bot.notify_once.call_args.kwargs["view"].children[0].label=="Suggest my replacement time"
+        c[0]+=timedelta(hours=2)
+        pid=s.open_poll(sid,[stamp(c[0]+timedelta(days=3))],c[0]+timedelta(hours=12),1)
+        with s.db:
+            s.db.execute("UPDATE polls SET message_id=1000 WHERE id=?",(pid,))
+        result=await inbound.handle(bot, PHONES[2], "NO")
+        assert "https://discord.com/channels/123/456/1000" in result
+        await bot.close()
+    run(go())
+
+
+def test_twilio_retries_cannot_reapply_old_rsvp(world):
+    s, c, sid=world
+    async def go():
+        bot=bot_for(s)
+        app=web.Application()
+        inbound.attach(bot,app)
+        form={"From":PHONES[1],"Body":"NO","MessageSid":"SMabc123"}
+        async with TestClient(TestServer(app)) as client:
+            headers={"X-Twilio-Signature":inbound.signature(URL,form,"private")}
+            response=await client.post("/twilio/sms",data=form,headers=headers)
+            first=await response.text()
+            await inbound.handle(bot,PHONES[1],"YES")
+            response=await client.post("/twilio/sms",data=form,headers=headers)
+            assert await response.text()==first
+            assert s.responses(sid)[0]["response"]=="coming"
+        await bot.close()
     run(go())

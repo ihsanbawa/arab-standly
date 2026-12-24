@@ -32,7 +32,7 @@ def world(tmp_path, monkeypatch):
 
 def expected(source, followup, replies):
     if source == 'auto':
-        opener = 'Second notice, and the whole class channel has been told.' if followup else 'Your Arabic class RSVP is overdue.'
+        opener = ('Second notice' if followup else 'Arabic class RSVP overdue') + ': Sat Nov 07, 09:00 AM CT.'
         action = (
             "Reply YES if you're coming or NO if you can't."
             if replies
@@ -85,7 +85,7 @@ def test_every_roast_fits_every_text_configuration(world, monkeypatch, source, f
             assert lines[1:-1] == [en]
         assert not any('ً' <= ch <= 'ْ' or ch == 'ٰ' for ch in body)
         assert '=' not in msg
-        if replies:
+        if replies and sms_fits(arabic_only):
             assert ar in lines
 
 
