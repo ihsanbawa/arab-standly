@@ -40,6 +40,27 @@ def fake_bot(s):
     return bot
 
 
+def test_month_rollover_keeps_streaks_on_class_card_without_posting_standings(world, monkeypatch):
+    store, clock = world
+    class_id = create(store, '2026-12-04 16:00')
+    clock[0] = parse_local('2026-12-01 12:00', store.tz)
+
+    async def run():
+        bot = fake_bot(store)
+        monkeypatch.setattr(bot, 'is_ready', lambda: True)
+        monkeypatch.setattr('mizan.ui.ensure_panel', AsyncMock())
+        async with bot:
+            await bot.tick()
+            assert store.get('public_mizan:2026-12') is None
+            assert all('final standings' not in call.args[0] for call in bot.notify.call_args_list)
+            fields = {field.name: field.value for field in bot.card(class_id).fields}
+            assert 'Member 1 · 🔥 0' in fields['Can you come?']
+            assert '🔥 Group monthly streak' in fields
+            assert 'Monthly target' in fields
+
+    asyncio.run(run())
+
+
 def test_manual_december_plan_blocks_november_auto_invite_across_restart(world):
     s,c=world
     manual=create(s,'2026-12-04 16:00')
