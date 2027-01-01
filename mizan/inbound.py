@@ -29,7 +29,8 @@ NO = {"no", "n", "nope", "cant", "cannot", "out", "la", "2"}
 HERE = {"here", "ack", "ok", "okay", "present"}
 STOP = {"stop", "stopall", "unsubscribe", "cancel", "end", "quit"}
 START = {"start", "unstop"}
-HELP = "Reply YES or NO to RSVP for the next class, or HERE to check in. STOP ends texts."
+HELP = "Text RSVP for the current class, or HERE to check in. STOP ends texts."
+CODED_RSVP = re.compile(r"^\s*(yes|no)\s+([0-9]+-\S*)", re.IGNORECASE)
 
 
 def signature(url, params, token):
@@ -66,6 +67,19 @@ def class_time(store, session):
     return datetime.fromisoformat(session["start_at"]).astimezone(ZoneInfo(store.tz)).strftime("%a %b %d, %I:%M %p CT")
 
 
+def rsvp_code(session):
+    return f"{session['id']}-{session['revision']}"
+
+
+def rsvp_instructions(session):
+    code = rsvp_code(session)
+    return f"Reply YES {code} to attend or NO {code} if you can't."
+
+
+def current_rsvp_prompt(store, session):
+    return f"Class #{session['id']} is {class_time(store, session)}. {rsvp_instructions(session)}"
+
+
 def open_class(store, uid):
     session=store.active_class()
     if not session or session['status']!='scheduled' or session['start_at']<=stamp(store.clock()): return None
@@ -96,15 +110,18 @@ async def check_in(bot, uid):
     return len(jobs)
 
 
-async def rsvp(bot, uid, coming):
+async def rsvp(bot, uid, coming, code=None):
     session = open_class(bot.store, uid)
     if not session:
         return "There is no open class to RSVP for right now."
     sid, revision = session["id"], session["revision"]
-    last=bot.store.one("SELECT session_id,revision FROM wuphf_jobs WHERE source='auto' AND user_id=? AND (sms_sent IS NOT NULL OR call_sent IS NOT NULL) ORDER BY COALESCE(call_sent,sms_sent) DESC,id DESC LIMIT 1",(uid,))
-    if last and (last['session_id']!=sid or last['revision']!=revision):
-        link = discord_link(bot.store, session["message_id"])
-        return f"Your last reminder was for an older plan. Class #{sid} is {class_time(bot.store, session)}. no RSVP was changed. Confirm in Discord: {link}"
+    if code is None:
+        last = bot.store.one("SELECT session_id,revision FROM wuphf_jobs WHERE source='auto' AND user_id=? AND (sms_sent IS NOT NULL OR call_sent IS NOT NULL) ORDER BY COALESCE(call_sent,sms_sent) DESC,id DESC LIMIT 1", (uid,))
+        if last and (last['session_id'], last['revision']) != (sid, revision):
+            return "Your last reminder was for an older plan. No RSVP changed. " + current_rsvp_prompt(bot.store, session)
+    elif code != rsvp_code(session):
+        return "That RSVP code is out of date or invalid. No RSVP changed. " + current_rsvp_prompt(bot.store, session)
+    await check_in(bot, uid)
     response = "coming" if coming else "unavailable"
     previous = bot.store.one("SELECT response FROM rsvps WHERE session_id=? AND revision=? AND user_id=?", (sid, revision, uid))
     if previous and previous["response"] == response:
@@ -143,6 +160,7 @@ async def handle(bot, phone, body):
     if uid is None:
         return "This number is not on the class roster."
     word = keyword(body)
+    coded = CODED_RSVP.match(body or "")
     try:
         if word in STOP:
             bot.store.set(f"nudges:{uid}", {"sms": False, "calls": False, "early": False})
@@ -162,8 +180,12 @@ async def handle(bot, phone, body):
                 if await check_in(bot, uid)
                 else "Nobody is looking for you right now. " + HELP
             )
+        if word == "rsvp":
+            session = open_class(bot.store, uid)
+            return current_rsvp_prompt(bot.store, session) if session else "There is no open class to RSVP for right now."
+        if coded:
+            return await rsvp(bot, uid, coded[1].lower() == "yes", coded[2].rstrip(".!"))
         if word in YES or word in NO:
-            await check_in(bot, uid)
             return await rsvp(bot, uid, word in YES)
         return HELP
     except RuleError as exc:

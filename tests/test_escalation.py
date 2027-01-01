@@ -226,7 +226,7 @@ def test_texts_point_to_discord_until_reply_webhook_is_configured(world,monkeypa
         assert 'Reply YES' not in bot.wuphf.send.call_args.args[3] and 'Discord' in bot.wuphf.send.call_args.args[3]
         monkeypatch.setenv('TWILIO_WEBHOOK_URL','https://example.test/twilio/sms')
         c[0]+=timedelta(hours=2);await process(bot)
-        assert 'Reply YES if' in bot.wuphf.send.call_args.args[3] and 'discord.com' not in bot.wuphf.send.call_args.args[3]
+        assert f'Reply YES {sid}-0' in bot.wuphf.send.call_args.args[3] and 'discord.com' not in bot.wuphf.send.call_args.args[3]
         await bot.close()
     asyncio.run(run())
 
@@ -260,7 +260,7 @@ def test_first_text_reaches_twilio_with_arabic_roast_in_locked_layout(world,monk
         jid=enqueue_auto(bot,s.session(sid),1)
         c[0]+=timedelta(hours=2);await process(bot)
         assert len(sent)==1
-        assert sent[0]['Body']==("Shaykh Standly: Arabic class RSVP overdue: Sat Nov 07, 09:00 AM CT.\n"+strip_harakat(ROASTS[0][0])+"\n"+ascii_sms(ROASTS[0][1])+"\nReply YES if you're coming or NO if you can't. Reply STOP to stop SMS.")
+        assert sent[0]['Body']==("Shaykh Standly: Arabic class RSVP overdue: Sat Nov 07, 09:00 AM CT.\n"+strip_harakat(ROASTS[0][0])+"\n"+ascii_sms(ROASTS[0][1])+f"\nReply YES {sid}-0 to attend or NO {sid}-0 if you can't. Reply STOP to stop SMS.")
         assert s.one('SELECT state FROM wuphf_jobs WHERE id=?',(jid,))['state']=='waiting_call'
         await bot.close()
     asyncio.run(run())

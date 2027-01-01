@@ -12,7 +12,7 @@ from .core import RuleError,stamp
 from .ui import Menu,guard_context,label
 from .content import roast,sms_roast
 from .wuphf import fit_sms
-from .inbound import class_time, discord_link
+from .inbound import class_time, discord_link, rsvp_instructions
 
 ACTIVE=('waiting_sms','waiting_call')
 
@@ -97,7 +97,7 @@ def sms_text(bot,job,followup):
     arabic,english=sms_roast(s,uid)
     if job['source']=='auto':
         session=s.session(job['session_id'])
-        if replies_enabled():action="Reply YES if you're coming or NO if you can't."
+        if replies_enabled():action=rsvp_instructions(session)
         elif discord_link(s, session['message_id']):action=f"RSVP in Discord: {discord_link(s, session['message_id'])}"
         else:action='Open Discord and RSVP.'
         opener=('Second notice' if followup else 'Arabic class RSVP overdue')+': '+class_time(s,session)+'.'
