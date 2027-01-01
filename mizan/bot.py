@@ -447,9 +447,6 @@ class MizanBot(discord.Client):
             current=self.store.active_class()
             if current: self.store.activate_class(current['id'],0)
         await ui.ensure_panel(self)
-        from .reports import public_board
-        if not hasattr(self,"demo_owner") and self.is_ready():
-            await public_board(self)
         await consensus.flush(self)
         for poll in self.store.rows("SELECT id FROM polls WHERE status='open'"):
             if consensus.winner(self.store,poll['id']) is not None:
@@ -571,13 +568,6 @@ class MizanBot(discord.Client):
                         f"bee-missed:{prev}",
                         f"🐝 {prev}: monthly Beeminder audit incomplete. TA must reconcile with Beeminder; no automatic backdated failure will be sent.",
                     )
-        if local.day == 1:
-            prev = month_of(now - timedelta(days=1), self.store.tz)
-            board = "\n".join(f"{safe(m['name'])}: {m['points']:+d}" for m in self.store.standings(prev))
-            await self.notify_once(
-                f"monthly:{month}",
-                f"⚖️ **{prev} final standings**\n{board}\nClasses held: {self.store.monthly_count(prev)}/2.\n**{month} starts at zero. History is preserved.**",
-            )
 
 
 def register_commands(bot):
