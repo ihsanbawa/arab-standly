@@ -231,7 +231,8 @@ def test_old_sms_yes_does_not_accept_a_different_plan(world):
         with s.db: s.db.execute("UPDATE wuphf_jobs SET sms_sent=?,state='done' WHERE id=?",(stamp(c[0]),jid))
         current=create(s,'2026-12-04 16:00')
         response=await rsvp(bot,1,True)
-        assert 'no RSVP was changed' in response
+        assert 'No RSVP changed' in response
+        assert f'Reply YES {current}-0' in response
         assert not s.responses(current)
         await bot.close()
     asyncio.run(run())

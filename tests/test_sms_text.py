@@ -34,7 +34,7 @@ def expected(source, followup, replies):
     if source == 'auto':
         opener = ('Second notice' if followup else 'Arabic class RSVP overdue') + ': Sat Nov 07, 09:00 AM CT.'
         action = (
-            "Reply YES if you're coming or NO if you can't."
+            "Reply YES 1-0 to attend or NO 1-0 if you can't."
             if replies
             else f"RSVP in Discord: https://discord.com/channels/{GUILD}/{CHANNEL}/{SESSION_MSG}"
         )

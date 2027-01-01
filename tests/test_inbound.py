@@ -101,6 +101,34 @@ def test_no_reply_declines_with_penalty_and_public_roast(world):
     run(go())
 
 
+@pytest.mark.parametrize('old_session_offset', [0, 1])
+def test_current_rsvp_code_works_after_an_older_reminder(world, old_session_offset):
+    from mizan.escalation import enqueue_auto
+
+    store, clock, class_id = world
+    async def go():
+        async with bot_for(store) as bot:
+            job_id = enqueue_auto(bot, store.session(class_id), 1)
+            with store.db:
+                if old_session_offset:
+                    older_id = store.create_class(clock[0] + timedelta(days=3), 60, 'IACC', 'Older plan', 1)
+                    store.activate_class(class_id, 1)
+                    store.db.execute('UPDATE wuphf_jobs SET session_id=? WHERE id=?', (older_id, job_id))
+                store.db.execute('UPDATE sessions SET revision=1 WHERE id=?', (class_id,))
+                store.db.execute('UPDATE wuphf_jobs SET sms_sent=? WHERE id=?', (stamp(clock[0]), job_id))
+            old_code = f'{older_id if old_session_offset else class_id}-0'
+            current_code = f'{class_id}-1'
+            assert f'YES {current_code}' in await inbound.handle(bot, PHONES[1], 'RSVP')
+            assert 'No RSVP changed' in await inbound.handle(bot, PHONES[1], 'YES')
+            assert 'No RSVP changed' in await inbound.handle(bot, PHONES[1], f'YES {old_code}')
+            assert not store.rows('SELECT * FROM rsvps')
+            assert "you're coming" in await inbound.handle(bot, PHONES[1], f'yes {current_code}!')
+            assert store.one('SELECT response FROM rsvps WHERE user_id=1')['response'] == 'coming'
+            bot.update_card.assert_awaited_once_with(class_id)
+
+    run(go())
+
+
 def test_reply_ends_the_automatic_escalation(world):
     from mizan.escalation import enqueue_auto, process
 
